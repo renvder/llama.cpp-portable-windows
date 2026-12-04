@@ -57,3 +57,19 @@
 新增：`presets.ini` 現在會跟着模型變化。每次啟動，啟動器都會檢查自動生成的文件：如果裡面的 `model` / `mmproj` 路徑找不到，或 `models\` 裡的 `.gguf` 文件有增加、刪除、替換（靠文件頭部的 `models-signature` 行識別），就把舊文件另存為 `presets.ini.bak`，並按原有規則重新生成（實測 `ctx-size`、模型家族採樣表）。換模型後不用再手動刪 `presets.ini`。沒有 signature 行的手寫文件只檢查路徑是否缺失。
 
 注意：舊版本生成的 `presets.ini` 沒有 signature 行，重新生成一次之前只會檢查路徑缺失。
+
+## DSpark 推測解碼（實驗性）
+
+Inkling-2-Mini 可以搭配 DSpark 草稿模型使用（llama.cpp PR #32218，官方已合併）。把主模型和 mainline 版的 `dspark-*` 草稿文件（都從 `.gguf_file` 改名為 `.gguf`）放在 `models\\` 下。啟動器會把草稿文件移到 `models\\_drafters\\`（避免 llama.cpp 自己配對），檢查當前 llama.cpp 能否讀取它，然後針對每個模型、每張顯卡、每個 llama.cpp 版本量一次：不開 DSpark，對比 n-max 2 和 3，測英文寫作、中文寫作和代碼。結果寫進 `presets.ini`，有三種：全部更快則直接開啟；只有代碼更快則保留普通條目，另外多一個 `<model>-dspark` 條目；沒有明顯優勢則不用。結果緩存在 `dspark-tune.json`，之後啟動不再重測。DSpark 用不了時，模型照常加載，只是沒有它。速度取決於顯卡、模型量化和輸出語言，長篇自由寫作時可能比不開更慢。想關掉，把 `llama-oneclick.ps1` 頂部的 `$DSPARK = "auto"` 改成 `"off"`。如果官方版本還不能用 DSpark，可以把自己編譯的 `llama-server.exe`（連同它的 DLL）放進 `runtime\\dspark\\`（或 `runtime\\dspark-<backend>\\`，例如 `runtime\\dspark-cuda13\\`），啟動器會先試用它，再用官方版本。
+
+## v1.3.3
+
+新增：Inkling-2-Mini 的 DSpark 推測解碼（mainline 版 GGUF 加 `dspark-*` 草稿文件）。啟動器會找到草稿文件，把它放在 `models\\_drafters\\`，檢查運行時能否讀取，做一次性測量（英文寫作、中文寫作、代碼；n-max 2 和 3），並把結果寫進 `presets.ini`：開啟、額外多一個 `-dspark` 條目，或不用。結果緩存在 `dspark-tune.json`。Inkling-2-Mini 使用官方推薦的採樣參數（temp 1.0、top-p 1.0、top-k 0、min-p 0）。DSpark 用不了時，模型照常加載。需要包含 DSpark 合併的 llama.cpp 版本，`update.bat` 也會檢查這一點。
+
+新增：顯卡、後端或 llama.cpp 版本變化時，`presets.ini` 會自動重新生成（新增 `env-signature` 行），整個文件夾複製到另一台電腦後，不會再沿用上一台機器量出來的 `ctx-size`。舊版啟動器生成的 `presets.ini` 會重新生成一次。
+
+修復：`update.bat` 在運行時更新成功後可能會報錯退出，原因是調用了還沒定義的函數。
+
+修復：同時放了 Q8_0 和 BF16 兩種草稿文件時，啟動器可能選到 BF16；現在優先選 Q8_0（官方推薦），再選最小的文件。DSpark 調優緩存和 `presets.ini` 的 signature 現在包含 n-max 候選值和速度閾值，改了這些參數會重新測量，不會沿用舊結果。
+
+注意：只在一台機器上測試過（RTX 4080 SUPER、CUDA 13、llama.cpp b12760）。Vulkan、CPU、AMD、Intel 的流程沒有改動，但沒有重新測試。

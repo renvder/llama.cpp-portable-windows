@@ -157,6 +157,17 @@ models\
 
 A model doesn't have to fit entirely in VRAM. llama.cpp can offload part of it to system RAM, but that usually slows things down.
 
+### DSpark speculative decoding (Inkling-2-Mini only, experimental)
+
+Inkling-2-Mini can use a DSpark drafter to generate faster. It is an optional add-on: the model works fine without it.
+
+1. Download the main model and the drafter from the `Mainline_Support` folder of [unsloth/Inkling-2-Mini-GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/main/Mainline_Support): the model file (e.g. `Inkling-2-Mini-UD-IQ3_XXS.gguf_file`) and `dspark-Inkling-2-Mini-Q8_0.gguf_file` (the Q8_0 drafter is the recommended one; a BF16 drafter is also available).
+2. Rename both files from `.gguf_file` to `.gguf`.
+3. Put them in the model folder, e.g. `models\Inkling-2-Mini\`. On the next start, the launcher moves the drafter to `models\_drafters\` (so llama.cpp never pairs it by itself), checks that the installed llama.cpp build can read it, and measures once whether DSpark is actually faster on this GPU (English writing, Chinese writing, code; n-max 2 and 3). The result is written into `presets.ini` and cached in `dspark-tune.json`.
+4. Needs a llama.cpp build that includes DSpark support (b12720 or newer; `update.bat` checks this). If the official build cannot use it yet, you can put a self-built `llama-server.exe` (with its DLLs) into `runtime\dspark\` and the launcher will use it.
+
+If DSpark is not faster on your setup, or the build cannot use it, the model still loads normally, just without speculative decoding. Set `$DSPARK = "off"` at the top of `llama-oneclick.ps1` to turn it off.
+
 ---
 
 ### 4. Optional: `presets.ini`

@@ -157,6 +157,17 @@ models\
 
 模型大小並不是絕對的顯存上限。llama.cpp 可以將部分內容放到系統內存，但通常會降低速度。
 
+### DSpark 推測解碼（只適用 Inkling-2-Mini，實驗性）
+
+Inkling-2-Mini 可以搭配 DSpark 草稿文件加快生成速度。這是可選的附加功能，沒有它模型也能正常使用。
+
+1. 去 [unsloth/Inkling-2-Mini-GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/main/Mainline_Support) 的 `Mainline_Support` 文件夾下載主模型和草稿文件：模型文件（例如 `Inkling-2-Mini-UD-IQ3_XXS.gguf_file`）和 `dspark-Inkling-2-Mini-Q8_0.gguf_file`（推薦用 Q8_0 草稿文件；也有 BF16 版）。
+2. 把兩個文件都從 `.gguf_file` 改名為 `.gguf`。
+3. 放進模型的文件夾，例如 `models\Inkling-2-Mini\`。下次啟動時，啟動器會把草稿文件移到 `models\_drafters\`（避免 llama.cpp 自己配對），檢查當前 llama.cpp 能否讀取它，並量一次在這張顯卡上 DSpark 是不是真的更快（英文寫作、中文寫作、代碼；n-max 2 和 3）。結果寫進 `presets.ini`，緩存在 `dspark-tune.json`。
+4. 需要包含 DSpark 支持的 llama.cpp 版本（b12720 或更新；`update.bat` 會檢查）。如果官方版本還不能用，可以把自己編譯的 `llama-server.exe`（連同它的 DLL）放進 `runtime\dspark\`，啟動器會改用它。
+
+如果 DSpark 在你的機器上沒有更快，或版本不支持，模型照常加載，只是沒有推測解碼。想關掉，把 `llama-oneclick.ps1` 頂部的 `$DSPARK = "auto"` 改成 `"off"`。
+
 ---
 
 ### 4. （可選）`presets.ini`：單個模型的配置
