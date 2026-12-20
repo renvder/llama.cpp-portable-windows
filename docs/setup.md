@@ -176,7 +176,7 @@ If `presets.ini` is missing, the launcher generates it automatically (see below)
 
 Use it to set per-model context size, sampling, or other llama.cpp options. Keep it next to `start.bat`.
 
-How the auto-generated file is made: the launcher scans `models\` (one section per folder, `mmproj` paired automatically), measures each model's largest fitting context with llama.cpp's own `llama-fit-params` tool for this GPU, adds the `mmproj` file size to the fit reserve (auto-fit does not count `mmproj` VRAM), and writes that number as a fixed `ctx-size`. Sampling comes from the model family's official table (Qwen3 non-thinking: temp 0.7, top-p 0.8, top-k 20, min-p 0, presence-penalty 1.5). The file is generated once — on first install, after an update, or on the next launch — and not recalculated while your models stay the same, so you can edit it freely. If a `model` / `mmproj` path in it no longer exists, or the `.gguf` files in `models\` are added, removed or replaced, the launcher saves the old file as `presets.ini.bak` and generates a new one (the header has a `; models-signature:` line used for this; delete that line to turn off the change check). After changing hardware, delete `presets.ini` to regenerate it.
+How the auto-generated file is made: the launcher scans `models\` (one section per folder, `mmproj` paired automatically), measures each model's largest fitting context with llama.cpp's own `llama-fit-params` tool for this GPU, adds the `mmproj` file size to the fit reserve (auto-fit does not count `mmproj` VRAM), caps the result at the VRAM-tier context size (32768 on the 16 GB tier; the measurement may only lower it), and writes that number as a fixed `ctx-size`. Sampling comes from the model family's official table (Qwen3 non-thinking: temp 0.7, top-p 0.8, top-k 20, min-p 0, presence-penalty 1.5). The file is generated once — on first install, after an update, or on the next launch — and not recalculated while your models stay the same, so you can edit it freely. If a `model` / `mmproj` path in it no longer exists, or the `.gguf` files in `models\` are added, removed or replaced, the launcher saves the old file as `presets.ini.bak` and generates a new one (the header has a `; models-signature:` line used for this; delete that line to turn off the change check). After changing hardware, delete `presets.ini` to regenerate it.
 
 One folder per model: the generator scans subfolders of `models\`, one section per folder. It picks the largest non-`mmproj` `.gguf` in each folder as the model, so do not put two different models (or two quantizations of the same model) in one folder, and do not place a model file directly under `models\` — it will not be picked up. Your own `presets.ini` is listed in `.gitignore`, so it is never committed.
 
@@ -289,7 +289,7 @@ A larger context lets the model handle more text at once, but the KV cache uses 
 
 ### Method 1: `presets.ini`
 
-First check the auto-generated value: it is already the largest context `llama-fit-params` measured for your GPU and model. If you changed models, the launcher regenerates it automatically on the next start (old file saved as `presets.ini.bak`). If you changed hardware, delete `presets.ini` and restart the launcher to regenerate it.
+First check the auto-generated value: it is the context `llama-fit-params` measured for your GPU and model, capped at the VRAM-tier value. If you changed models, the launcher regenerates it automatically on the next start (old file saved as `presets.ini.bak`). If you changed hardware, delete `presets.ini` and restart the launcher to regenerate it.
 
 If you want a different trade-off (for example a smaller context to leave VRAM for other apps), edit the `ctx-size` in your model's section by hand:
 
@@ -324,7 +324,7 @@ Task Manager → Performance → GPU
 
 If a larger context pushes VRAM close to full or noticeably slows generation, go back to the previous value.
 
-With 16 GB or more of VRAM the launcher does not force a context size from the command line: it comes from `presets.ini` — auto-generated with the measured maximum, unless you edited it — or, if unset, from llama.cpp's `--fit`. The practical limit depends on model size, KV cache, other GPU workloads, and `--fit`.
+With 16 GB or more of VRAM the launcher does not force a context size from the command line: it comes from `presets.ini` — auto-generated with the measured value capped at the VRAM tier, unless you edited it — or, if unset, from llama.cpp's `--fit`. The practical limit depends on model size, KV cache, other GPU workloads, and `--fit`.
 
 ---
 

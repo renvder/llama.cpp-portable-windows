@@ -47,7 +47,7 @@
 [MIT](LICENSE)
 ## presets.ini（自動生成）
 
-如果 `start.bat` 旁邊沒有 `presets.ini`，啟動器會生成一次——第一次安裝、更新後、或下次啟動時——依據檢測到的硬件（顯卡、顯存、內存、虛擬內存、CUDA 後端）和 `models\` 裡的模型。每個模型的 `ctx-size` 是固定數字，由 llama.cpp 自帶的 `llama-fit-params` 工具針對這張顯卡和這個模型量出來的，mmproj 文件大小會加進預留量（自動適配不計 mmproj 顯存）。採樣參數按模型家族的官方表填（Qwen3 非思考模式：temp 0.7、top-p 0.8、top-k 20、min-p 0、presence-penalty 1.5），沒見過的家族不填採樣行。模型沒有變化時，啟動不會重新計算，文件可以隨便改。如果文件裡的 `model` / `mmproj` 路徑找不到，或 `models\` 裡的 `.gguf` 文件有增加、刪除、替換，啟動器會把舊文件另存為 `presets.ini.bak`，並自動生成新的。刪掉文件頭部的 `; models-signature:` 那一行，就不再檢查模型變化（路徑缺失時仍會重新生成）。換了硬件後，刪掉 `presets.ini` 即可重新生成。
+如果 `start.bat` 旁邊沒有 `presets.ini`，啟動器會生成一次——第一次安裝、更新後、或下次啟動時——依據檢測到的硬件（顯卡、顯存、內存、虛擬內存、CUDA 後端）和 `models\` 裡的模型。每個模型的 `ctx-size` 是固定數字，由 llama.cpp 自帶的 `llama-fit-params` 工具針對這張顯卡和這個模型量出來的，mmproj 文件大小會加進預留量（自動適配不計 mmproj 顯存）。量出來的數字只能把顯存檔位值往下調，不能超過檔位上限（16GB 檔位上限 32768）：`llama-fit-params` 報的是賬面上塞得下的最大上下文，對每 token 的 KV 緩存佔用小的 MoE 模型，這個數字會遠超實際能流暢運行的大小。採樣參數按模型家族的官方表填（Qwen3 非思考模式：temp 0.7、top-p 0.8、top-k 20、min-p 0、presence-penalty 1.5），沒見過的家族不填採樣行。模型沒有變化時，啟動不會重新計算，文件可以隨便改。如果文件裡的 `model` / `mmproj` 路徑找不到，或 `models\` 裡的 `.gguf` 文件有增加、刪除、替換，啟動器會把舊文件另存為 `presets.ini.bak`，並自動生成新的。刪掉文件頭部的 `; models-signature:` 那一行，就不再檢查模型變化（路徑缺失時仍會重新生成）。換了硬件後，刪掉 `presets.ini` 即可重新生成。
 ## v1.3.1
 
 修復：自動生成的 `presets.ini` 以前總是退回顯存檔位值（16GB 顯存是 32768），而不是量出來的值。原因是 `llama-fit-params` 會把日誌寫到 stderr，在腳本的 `$ErrorActionPreference = "Stop"` 下會中斷調用。現在改為在 `Continue` 下運行，所以會用上量出來的 `ctx-size`。
@@ -73,3 +73,9 @@ Inkling-2-Mini 可以搭配 DSpark 草稿模型使用（llama.cpp PR #32218，�
 修復：同時放了 Q8_0 和 BF16 兩種草稿文件時，啟動器可能選到 BF16；現在優先選 Q8_0（官方推薦），再選最小的文件。DSpark 調優緩存和 `presets.ini` 的 signature 現在包含 n-max 候選值和速度閾值，改了這些參數會重新測量，不會沿用舊結果。
 
 注意：只在一台機器上測試過（RTX 4080 SUPER、CUDA 13、llama.cpp b12760）。Vulkan、CPU、AMD、Intel 的流程沒有改動，但沒有重新測試。
+
+## v1.3.4
+
+修復：更新 llama.cpp 後，`presets.ini` 可能被重新生成出一個無法使用的 `ctx-size`（實測：Inkling-2-Mini 在 16GB 顯卡上被寫成 72704），生成卡住直到網頁界面斷開連接（終端報 `Failed to read connection`）。現在量出來的上下文以顯存檔位值封頂，預留量從 1GB 提高到 2GB。用這個版本第一次啟動時，`presets.ini` 會自動重新生成一次（舊文件另存為 `presets.ini.bak`），v1.3.3 寫進去的過大 `ctx-size` 會被自動替換，不用手動改。
+
+注：只在一台機器上測試（RTX 4080 SUPER，CUDA 13），其他後端未改動。
