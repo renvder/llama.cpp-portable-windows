@@ -1307,7 +1307,7 @@ function Get-FittedCtx($modelPath, $mmprojPath, $draftPath) {
     if (-not $exe -or -not (Test-Path $exe)) { return $null }
     $fitExe = Join-Path (Split-Path $exe -Parent) "llama-fit-params.exe"
     if (-not (Test-Path $fitExe)) { return $null }
-    $reserveMiB = 1024
+    $reserveMiB = 2048   # headroom for compute buffers / fragmentation; fit-params only checks that weights + KV fit on paper
     if ($mmprojPath -and (Test-Path $mmprojPath)) {
         $reserveMiB += [int][Math]::Ceiling((Get-Item $mmprojPath).Length / 1MB)
     }
@@ -1330,6 +1330,12 @@ function Get-FittedCtx($modelPath, $mmprojPath, $draftPath) {
     if (-not $out) { return $null }
     if ($out -match "-c\s+(\d+)") {
         $n = [int]$Matches[1]
+        # fit-params reports the largest ctx that fits on paper; for MoE
+        # models with small per-token KV that can be far beyond what runs
+        # well (observed: 72704 on a 16 GB card, generation stalled and
+        # the WebUI dropped the connection). The measurement may only
+        # lower the VRAM-tier ctx, never raise it.
+        if ($n -gt $ctx) { $n = $ctx }
         if ($n -ge 4096) { return $n }
     }
     return $null
@@ -1354,7 +1360,7 @@ function Get-ModelsSignature {
 function Get-EnvSignature {
     $tag = ""
     try { $tag = [string](Get-LocalReleaseTag $exe) } catch { }
-    $s = "{0}|{1}|{2}|{3}|tune5|nmax={4}|minGain={5}" -f $gpuName, $vramGB, $backend, $tag, ($DSPARK_NMAX_CANDIDATES -join ","), $DSPARK_MIN_GAIN   # tune5 = format of the DSpark auto-tune; bump to force a one-time regeneration
+    $s = "{0}|{1}|{2}|{3}|tune6|nmax={4}|minGain={5}" -f $gpuName, $vramGB, $backend, $tag, ($DSPARK_NMAX_CANDIDATES -join ","), $DSPARK_MIN_GAIN   # tune6 = DSpark auto-tune format + fitted-ctx cap; bump to force a one-time regeneration
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $h = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($s))
     return (($h[0..7] | ForEach-Object { $_.ToString("x2") }) -join "")
