@@ -47,7 +47,7 @@
 [MIT](LICENSE)
 ## presets.ini（自動生成）
 
-如果 `start.bat` 旁邊沒有 `presets.ini`，啟動器會生成一次——第一次安裝、更新後、或下次啟動時——依據檢測到的硬件（顯卡、顯存、內存、虛擬內存、CUDA 後端）和 `models\` 裡的模型。每個模型的 `ctx-size` 是固定數字，由 llama.cpp 自帶的 `llama-fit-params` 工具針對這張顯卡和這個模型量出來的，mmproj 文件大小會加進預留量（自動適配不計 mmproj 顯存）。量出來的數字只能把顯存檔位值往下調，不能超過檔位上限（16GB 檔位上限 32768）：`llama-fit-params` 報的是賬面上塞得下的最大上下文，對每 token 的 KV 緩存佔用小的 MoE 模型，這個數字會遠超實際能流暢運行的大小。採樣參數按模型家族的官方表填（Qwen3 非思考模式：temp 0.7、top-p 0.8、top-k 20、min-p 0、presence-penalty 1.5），沒見過的家族不填採樣行。模型沒有變化時，啟動不會重新計算，文件可以隨便改。如果文件裡的 `model` / `mmproj` 路徑找不到，或 `models\` 裡的 `.gguf` 文件有增加、刪除、替換，啟動器會把舊文件另存為 `presets.ini.bak`，並自動生成新的。刪掉文件頭部的 `; models-signature:` 那一行，就不再檢查模型變化（路徑缺失時仍會重新生成）。換了硬件後，刪掉 `presets.ini` 即可重新生成。
+如果 `start.bat` 旁邊沒有 `presets.ini`，啟動器會生成一次——第一次安裝、更新後、或下次啟動時——依據檢測到的硬件（顯卡、顯存、內存、虛擬內存、CUDA 後端）和 `models\` 裡的模型。每個模型的 `ctx-size` 是固定數字，由 llama.cpp 自帶的 `llama-fit-params` 工具針對這張顯卡和這個模型量出來的，mmproj 文件大小會加進預留量（自動適配不計 mmproj 顯存）。量測時先要求顯存檔位上下文（16GB 檔位是 32768），大 MoE 模型會把專家權重卸載到內存（`presets.ini` 裏的 `override-tensor` / `n-gpu-layers` 行），而不是把上下文壓到 fit 的 4096 下限；實在塞不下才逐步降低目標（16384、8192）。結果不會超過顯存檔位上限。採樣參數按模型家族的官方表填（Qwen3 非思考模式：temp 0.7、top-p 0.8、top-k 20、min-p 0、presence-penalty 1.5），沒見過的家族不填採樣行。模型沒有變化時，啟動不會重新計算，文件可以隨便改。如果文件裡的 `model` / `mmproj` 路徑找不到，或 `models\` 裡的 `.gguf` 文件有增加、刪除、替換，啟動器會把舊文件另存為 `presets.ini.bak`，並自動生成新的。刪掉文件頭部的 `; models-signature:` 那一行，就不再檢查模型變化（路徑缺失時仍會重新生成）。換了硬件後，刪掉 `presets.ini` 即可重新生成。
 ## v1.3.1
 
 修復：自動生成的 `presets.ini` 以前總是退回顯存檔位值（16GB 顯存是 32768），而不是量出來的值。原因是 `llama-fit-params` 會把日誌寫到 stderr，在腳本的 `$ErrorActionPreference = "Stop"` 下會中斷調用。現在改為在 `Continue` 下運行，所以會用上量出來的 `ctx-size`。
@@ -79,3 +79,13 @@ Inkling-2-Mini 可以搭配 DSpark 草稿模型使用（llama.cpp PR #32218，�
 修復：更新 llama.cpp 後，`presets.ini` 可能被重新生成出一個無法使用的 `ctx-size`（實測：Inkling-2-Mini 在 16GB 顯卡上被寫成 72704），生成卡住直到網頁界面斷開連接（終端報 `Failed to read connection`）。現在量出來的上下文以顯存檔位值封頂，預留量從 1GB 提高到 2GB。用這個版本第一次啟動時，`presets.ini` 會自動重新生成一次（舊文件另存為 `presets.ini.bak`），v1.3.3 寫進去的過大 `ctx-size` 會被自動替換，不用手動改。
 
 注：只在一台機器上測試（RTX 4080 SUPER，CUDA 13），其他後端未改動。
+
+## v1.3.5
+
+修復：大 MoE 模型（實測：Gemma 4 26B A4B IQ4_XS 加 mmproj，16GB 顯卡）在自動生成的 `presets.ini` 裏被寫成 `ctx-size = 4096`。原因是 llama.cpp 的 fit 會先把上下文壓到 4096 下限、再卸載權重，而啟動器只保留了 ctx 數字，把 fit 選好的專家卸載方案丟掉了。現在啟動器先要求顯存檔位上下文（16GB 是 32768），讓專家／層卸載到內存，把方案寫進 `presets.ini`（`n-gpu-layers`、`override-tensor`），草稿測速也用同一方案，塞不下才逐步降低目標（16384、8192）。用這個版本第一次啟動時 `presets.ini` 會自動重新生成一次（舊文件另存為 `presets.ini.bak`），4096 的 ctx 會被自動替換。
+
+新增：MTP 推測解碼（例如 Gemma 4 搭配 `mtp-*` 草稿文件）。把主模型、`mmproj`（視覺模型）和 `mtp-*` 草稿文件放進同一個模型文件夾。啟動器會把草稿文件移到 `models\\_drafters\\`（避免 llama.cpp 自己配對），檢查當前 llama.cpp 是否支持 `draft-mtp` 並能讀取草稿文件，然後針對每個模型、每張顯卡、每個 llama.cpp 版本量一次：不開 MTP，對比 n-max 3 和 4，測英文寫作、中文寫作和代碼。結果寫進 `presets.ini`（`spec-type = draft-mtp`、`spec-draft-model`、`spec-draft-n-max`），有三種：全部更快則直接開啟；只有代碼更快則保留普通條目，另外多一個 `<model>-mtp` 條目；沒有明顯優勢則不用。結果緩存在 `dspark-tune.json`，之後啟動不再重測。MTP 用不了時，模型照常加載，其他模型不受影響。想關掉，把 `llama-oneclick.ps1` 頂部的 `$MTP = "auto"` 改成 `"off"`。用這個版本第一次啟動時，`presets.ini` 會自動重新生成一次（舊文件另存為 `presets.ini.bak`）。
+
+新增：推測解碼類型自動探測。啟動器不再寫死類型列表：啟動時解析運行時自己的 `--help`，讀出這個版本支持的 `--spec-type` 值，掃描 `models\\` 下的草稿文件（已知前綴如 `dflash-*`／`eagle3-*`／`draft-*`，未來 `draft-<type>` 同樣按此慣例，以及文件名帶 draft／drafter／assistant 標記的疑似草稿），逐個與主模型配對，探測運行時能否加載，量一次速度，只在測得更快時啟用；用不了的只對該模型降級為不用草稿。官方出新推測類型時，運行 `update.bat` 更新運行時即可，不需要改啟動器。`ngram-*` 類型不需要草稿文件，只報告、不自動啟用。想關掉 DSpark／MTP 以外的探測，把 `llama-oneclick.ps1` 頂部的 `$SPEC_AUTO = "auto"` 改成 `"off"`。
+
+注：尚未在實機測試，首次啟動請留意自動測速的輸出數字。

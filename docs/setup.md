@@ -168,6 +168,20 @@ Inkling-2-Mini can use a DSpark drafter to generate faster. It is an optional ad
 
 If DSpark is not faster on your setup, or the build cannot use it, the model still loads normally, just without speculative decoding. Set `$DSPARK = "off"` at the top of `llama-oneclick.ps1` to turn it off.
 
+### MTP speculative decoding (e.g. Gemma 4, experimental)
+
+Models with an MTP drafter (e.g. Gemma 4 26B A4B with `mtp-gemma-4-26B-A4B-it.gguf`) can generate faster with it. It is an optional add-on: the model works fine without it.
+
+1. Download the main model, the `mmproj` file (vision models) and the `mtp-*` drafter from the model page.
+2. Put all of them in the model folder, e.g. `models\gemma-4-26B-A4B-it\`. On the next start, the launcher moves the drafter to `models\_drafters\` (so llama.cpp never pairs it by itself), checks that the installed llama.cpp build supports `draft-mtp` and can read the drafter, and measures once whether MTP is actually faster on this GPU (English writing, Chinese writing, code; n-max 3 and 4). The result is written into `presets.ini` and cached in `dspark-tune.json`.
+3. Needs a llama.cpp build that includes MTP support; run `update.bat` if the launcher says MTP is not enabled.
+
+If MTP is not faster on your setup, or the build cannot use it, the model still loads normally, just without speculative decoding. Set `$MTP = "off"` at the top of `llama-oneclick.ps1` to turn it off.
+
+### Other speculative types (automatic discovery)
+
+You do not need a new launcher version when llama.cpp adds a speculative type. At startup the launcher reads the `--spec-type` values from the runtime's own `--help`, looks in `models\` for matching drafter files (e.g. `dflash-*`, `eagle3-*`, or the same naming convention for a future type), pairs them with their main model, checks the runtime can load them, measures once, and enables them only where they measure faster. Put the drafter in the main model's folder like the MTP drafter above, run `update.bat` to get the newest runtime, and start normally. `ngram-*` types need no drafter file; they are reported in the log but not enabled automatically. Set `$SPEC_AUTO = "off"` at the top of `llama-oneclick.ps1` to turn discovery off.
+
 ---
 
 ### 4. Optional: `presets.ini`
@@ -176,7 +190,7 @@ If `presets.ini` is missing, the launcher generates it automatically (see below)
 
 Use it to set per-model context size, sampling, or other llama.cpp options. Keep it next to `start.bat`.
 
-How the auto-generated file is made: the launcher scans `models\` (one section per folder, `mmproj` paired automatically), measures each model's largest fitting context with llama.cpp's own `llama-fit-params` tool for this GPU, adds the `mmproj` file size to the fit reserve (auto-fit does not count `mmproj` VRAM), caps the result at the VRAM-tier context size (32768 on the 16 GB tier; the measurement may only lower it), and writes that number as a fixed `ctx-size`. Sampling comes from the model family's official table (Qwen3 non-thinking: temp 0.7, top-p 0.8, top-k 20, min-p 0, presence-penalty 1.5). The file is generated once — on first install, after an update, or on the next launch — and not recalculated while your models stay the same, so you can edit it freely. If a `model` / `mmproj` path in it no longer exists, or the `.gguf` files in `models\` are added, removed or replaced, the launcher saves the old file as `presets.ini.bak` and generates a new one (the header has a `; models-signature:` line used for this; delete that line to turn off the change check). After changing hardware, delete `presets.ini` to regenerate it.
+How the auto-generated file is made: the launcher scans `models\` (one section per folder, `mmproj` paired automatically), asks llama.cpp's own `llama-fit-params` tool for the VRAM-tier context (32768 on the 16 GB tier) on this GPU, adds the `mmproj` file size to the fit reserve (auto-fit does not count `mmproj` VRAM), and writes the resulting fixed `ctx-size` plus the weight placement fit chose (`n-gpu-layers`, and `override-tensor` moving MoE experts to system RAM when needed) — asking for the tier context first stops fit from shrinking a big MoE model to its 4096 floor. The target only steps down (16384, 8192) if it cannot fit even with offload. Sampling comes from the model family's official table (Qwen3 non-thinking: temp 0.7, top-p 0.8, top-k 20, min-p 0, presence-penalty 1.5). The file is generated once — on first install, after an update, or on the next launch — and not recalculated while your models stay the same, so you can edit it freely. If a `model` / `mmproj` path in it no longer exists, or the `.gguf` files in `models\` are added, removed or replaced, the launcher saves the old file as `presets.ini.bak` and generates a new one (the header has a `; models-signature:` line used for this; delete that line to turn off the change check). After changing hardware, delete `presets.ini` to regenerate it.
 
 One folder per model: the generator scans subfolders of `models\`, one section per folder. It picks the largest non-`mmproj` `.gguf` in each folder as the model, so do not put two different models (or two quantizations of the same model) in one folder, and do not place a model file directly under `models\` — it will not be picked up. Your own `presets.ini` is listed in `.gitignore`, so it is never committed.
 
